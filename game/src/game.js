@@ -7,6 +7,8 @@ import { checkRingPass, createMission, finishSortie, formatTime } from "./missio
 import { buildScenery } from "./terrain.js";
 import { buildTerrainMesh, drawScene } from "./render.js";
 import { drawCockpitPanel, drawHud, panel } from "./hud.js";
+import { createRescue, dropCrate, stepRescue } from "./rescue.js";
+import { createWeather, gradeOnWetRunway, stepWeather } from "./weather.js";
 import { headingDelta } from "./random.js";
 
 const FONT = "'Segoe UI', system-ui, -apple-system, sans-serif";
@@ -25,6 +27,8 @@ export function createGame(canvas, input, audio) {
       mode: "title",
       plane,
       mission: createMission(),
+      weather: createWeather(),
+      rescue: createRescue(),
       view: "chase",
       camHeading: plane.heading,
       camPitch: -8,
@@ -65,8 +69,11 @@ export function createGame(canvas, input, audio) {
       } else if (event === "turn-back") {
         if (now > state.messageUntil) say("HEADWIND — TURN BACK TO THE ISLAND", now, 2);
       } else if (event.startsWith("landed:")) {
-        const grade = event.slice("landed:".length);
-        if (state.mission.ringIndex >= 8 && !state.mission.finished) {
+        const rawGrade = event.slice("landed:".length);
+        const wet = gradeOnWetRunway(rawGrade, state.plane.speed, state.weather);
+        const grade = wet.grade;
+        if (state.mission.ringIndex >= 8 && state.mission.rescueDone
+          && !state.mission.finished) {
           state.debrief = finishSortie(state.mission, grade, state.plane);
           state.mode = "landed";
           audio.thump(grade === "hard");
@@ -75,12 +82,30 @@ export function createGame(canvas, input, audio) {
             state.best = Math.round(state.mission.time);
             localStorage.setItem("duskwing-best", String(state.best));
           }
+        } else if (state.mission.ringIndex >= 8 && !state.mission.rescueDone) {
+          say("TOUCHDOWN — BUT THE BOAT STILL WAITS. DROP SUPPLIES FIRST", now, 3.4);
+          audio.thump(grade === "hard");
+          resetToSafeAir(state.plane);
+          state.plane.grounded = false;
         } else {
-          say("TOUCHDOWN — " + grade.toUpperCase() + ". RINGS STILL WAITING", now, 3);
+          say("TOUCHDOWN — " + grade.toUpperCase()
+            + (wet.note ? ". " + wet.note : ". RINGS STILL WAITING"), now, 3);
           audio.thump(grade === "hard");
           resetToSafeAir(state.plane);
           state.plane.grounded = false;
         }
+      } else if (event === "thunder") {
+        audio.thunder();
+      } else if (event.startsWith("crate-delivered:")) {
+        const bonus = Number(event.slice("crate-delivered:".length));
+        state.mission.rescueDone = true;
+        state.mission.score += bonus;
+        say("SUPPLIES ON THE BOAT! +" + bonus + " — NOW LAND ON RUNWAY 36", now, 4);
+        audio.splash(true);
+      } else if (event.startsWith("crate-splash:")) {
+        const miss = event.slice("crate-splash:".length);
+        say("CRATE SPLASHED " + miss + " M FROM THE FLARE — LEAD THE WIND, PRESS B AGAIN", now, 3.6);
+        audio.splash(false);
       }
     }
   }
@@ -91,7 +116,21 @@ export function createGame(canvas, input, audio) {
       audio.ensureStarted();
       if (state.mode === "title" && (key === "enter" || key === "click" || key === " ")) {
         state.mode = "fly";
-        say("RING 1 AHEAD — GOOD EVENING, PILOT", now, 2.8);
+        say("RING 1 AHEAD — STORM RESCUE, PILOT", now, 2.8);
+      } else if (key === "b" && state.mode === "fly") {
+        if (state.mission.ringIndex < 8) {
+          say("CRATE STAYS ABOARD — FINISH THE 8 RINGS FIRST", now, 2.4);
+        } else if (state.mission.rescueDone) {
+          say("SUPPLIES ALREADY DELIVERED — LAND ON RUNWAY 36", now, 2.4);
+        } else {
+          const result = dropCrate(state.rescue, state.plane);
+          if (result === "dropped") {
+            say("CRATE AWAY — WATCH THE DRIFT", now, 2.6);
+            audio.crateDrop();
+          } else {
+            say("CRATE ALREADY FALLING", now, 1.8);
+          }
+        }
       } else if (key === "c" && state.mode === "fly") {
         state.view = state.view === "chase" ? "cockpit" : "chase";
         say(state.view === "cockpit" ? "COCKPIT VIEW" : "CHASE VIEW", now, 1.4);
@@ -115,11 +154,14 @@ export function createGame(canvas, input, audio) {
     handlePresses(now);
     if (state.poseHold && state.mode === "fly") return;
     if (state.mode === "title") {
-      // A slow scenic circuit behind the title card.
+      // A slow scenic circuit behind the title card, storm still raging.
       state.plane.heading = (state.plane.heading + dt * 2.2) % 360;
       state.camHeading += headingDelta(state.camHeading, state.plane.heading) * Math.min(1, dt * 1.6);
       state.camPitch += (-8 - state.camPitch) * Math.min(1, dt * 2);
+      stepWeather(state.weather, null, dt);
+      stepRescue(state.rescue, state.plane, state.weather, dt);
       audio.engine(0, 0, false);
+      audio.rain(state.weather.rain, false);
       return;
     }
     if (state.mode !== "fly") {
@@ -141,10 +183,12 @@ export function createGame(canvas, input, audio) {
         if (passed.remaining > 0) {
           say("RING CLEAR  +" + passed.gained + (passed.centred ? "  DEAD CENTRE!" : ""), now, 2.6);
         } else {
-          say("ALL 8 RINGS CLEAR — LAND ON RUNWAY 36", now, 3.6);
+          say("ALL 8 RINGS CLEAR — BOAT IN DISTRESS OFF THE LIGHTHOUSE. PRESS B OVER THE FLARE", now, 4);
         }
       }
       handleEvents(events, now);
+      handleEvents(stepWeather(state.weather, state.plane, stepDt), now);
+      handleEvents(stepRescue(state.rescue, state.plane, state.weather, stepDt), now);
       if (state.mode !== "fly") break;
     }
     if (state.plane.stalled && now - stallBeepAt > 1.1) {
@@ -158,6 +202,7 @@ export function createGame(canvas, input, audio) {
       : state.plane.pitch * 0.34 - 8;
     state.camPitch += (wantPitch - state.camPitch) * Math.min(1, dt * 3);
     audio.engine(state.plane.throttle, state.plane.speed, true);
+    audio.rain(state.weather.rain, true);
   }
 
   function centred(text, y, size, colour = "#ffffff", weight = 800) {
@@ -175,11 +220,11 @@ export function createGame(canvas, input, audio) {
     shade.addColorStop(1, "rgba(20,24,54,0.45)");
     ctx.fillStyle = shade;
     ctx.fillRect(0, 0, VIEW_W, VIEW_H);
-    centred("✦  THE EVENING MAIL RUN  ✦", 92, 24, "#ffd98a");
+    centred("✦  STORM RESCUE  ✦", 92, 24, "#ffd98a");
     centred("DUSKWING", 168, 104, "#ffffff");
     centred("ARCHIPELAGO", 252, 104, "#ffc93c");
-    centred("Thread 8 glowing rings around the island at sunset,", 332, 27, "#ffffff", 600);
-    centred("then land on the coastal runway before the light goes.", 366, 27, "#ffffff", 600);
+    centred("Thread 8 glowing rings through the rain at blue hour,", 332, 27, "#ffffff", 600);
+    centred("drop supplies on the stranded boat, then land on the wet runway.", 366, 27, "#ffffff", 600);
     panel(ctx, VIEW_W / 2 - 430, 548, 860, 118, 18);
     centred("CLICK OR PRESS ENTER TO FLY", 586, 34, "#ffc93c");
     centred(CONTROLS_LINE, 630, 21, "#eaf2ff", 600);
@@ -197,11 +242,12 @@ export function createGame(canvas, input, audio) {
       ["↑ / ↓", "pitch — climb / descend"],
       ["Mouse move or drag", "steer pitch and bank"],
       ["Space", "boost (burns fuel faster)"],
+      ["B", "drop supply crate (after ring 8)"],
       ["C", "chase view / cockpit view"],
       ["P  ·  H  ·  M  ·  R", "pause · help · mute · restart"],
     ];
     rows.forEach(([key, what], i) => {
-      const y = 214 + i * 46;
+      const y = 202 + i * 42;
       ctx.font = "800 24px " + FONT;
       ctx.fillStyle = "#ffd98a";
       ctx.textAlign = "right";
@@ -212,7 +258,7 @@ export function createGame(canvas, input, audio) {
       ctx.textAlign = "left";
       ctx.fillText(what, VIEW_W / 2 + 24, y);
     });
-    centred("Gold ring next, teal rings after. Then land heading 360 near 66 kt.", 560, 23, "#b8fff2", 600);
+    centred("Gold ring next, teal after. Drop on the orange flare, then land wet near 66 kt.", 560, 23, "#b8fff2", 600);
     centred("Press H to return to the sky", 596, 21, "#cfe3ff", 600);
   }
 

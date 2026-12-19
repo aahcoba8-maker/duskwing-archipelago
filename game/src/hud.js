@@ -1,9 +1,10 @@
 // The glass: altitude, speed and heading big enough to read at a glance,
 // a compass tape across the top, the objective and guide arrow, fuel and
 // hull bars, a live minimap, and lit instrument gauges in both views.
-import { PALETTE, RINGS, RIVER, RUNWAY, VIEW_H, VIEW_W } from "./config.js";
+import { PALETTE, RESCUE_BOAT, RINGS, RIVER, RUNWAY, VIEW_H, VIEW_W } from "./config.js";
 import { altitudeFeet } from "./flight.js";
 import { formatTime, objectiveText, targetBearing } from "./mission.js";
+import { weatherLabel } from "./weather.js";
 import { clamp, headingDelta, wrapHeading } from "./random.js";
 
 const FONT = "'Segoe UI', system-ui, -apple-system, sans-serif";
@@ -11,10 +12,10 @@ const FONT = "'Segoe UI', system-ui, -apple-system, sans-serif";
 export function panel(ctx, x, y, w, h, radius = 14) {
   ctx.beginPath();
   ctx.roundRect(x, y, w, h, radius);
-  ctx.fillStyle = "rgba(16,24,42,0.72)";
+  ctx.fillStyle = "rgba(10,18,36,0.52)";
   ctx.fill();
-  ctx.strokeStyle = "rgba(255,201,60,0.55)";
-  ctx.lineWidth = 2;
+  ctx.strokeStyle = "rgba(255,201,60,0.45)";
+  ctx.lineWidth = 1.6;
   ctx.stroke();
 }
 
@@ -36,10 +37,10 @@ function bigNumber(ctx, text, x, y, size = 40, align = "left") {
 
 export function drawCompassTape(ctx, heading) {
   const cx = VIEW_W / 2;
-  panel(ctx, cx - 262, 12, 524, 46, 12);
+  panel(ctx, cx - 238, 10, 476, 38, 11);
   ctx.save();
   ctx.beginPath();
-  ctx.roundRect(cx - 254, 16, 508, 38, 9);
+  ctx.roundRect(cx - 231, 13, 462, 32, 8);
   ctx.clip();
   const names = { 0: "N", 45: "NE", 90: "E", 135: "SE", 180: "S", 225: "SW", 270: "W", 315: "NW" };
   for (let deg = 0; deg < 360; deg += 15) {
@@ -50,21 +51,20 @@ export function drawCompassTape(ctx, heading) {
     ctx.strokeStyle = major ? "#ffc93c" : "rgba(255,255,255,0.65)";
     ctx.lineWidth = major ? 3 : 2;
     ctx.beginPath();
-    ctx.moveTo(x, major ? 38 : 44);
-    ctx.lineTo(x, 54);
+    ctx.moveTo(x, major ? 31 : 36);
+    ctx.lineTo(x, 45);
     ctx.stroke();
-    if (major) label(ctx, names[deg], x, 28, 19, "#ffffff", "center");
-    else if (deg % 30 === 0) label(ctx, String(deg / 10).padStart(2, "0"), x, 28, 14, "#cfe3ff", "center");
+    if (major) label(ctx, names[deg], x, 22, 17, "#ffffff", "center");
+    else if (deg % 30 === 0) label(ctx, String(deg / 10).padStart(2, "0"), x, 22, 13, "#cfe3ff", "center");
   }
   ctx.restore();
   ctx.fillStyle = "#ffc93c";
   ctx.beginPath();
-  ctx.moveTo(cx - 10, 58);
-  ctx.lineTo(cx + 10, 58);
-  ctx.lineTo(cx, 70);
+  ctx.moveTo(cx - 9, 48);
+  ctx.lineTo(cx + 9, 48);
+  ctx.lineTo(cx, 59);
   ctx.closePath();
   ctx.fill();
-  bigNumber(ctx, String(Math.round(wrapHeading(heading))).padStart(3, "0") + "°", cx, 86, 30, "center");
 }
 
 function bar(ctx, x, y, w, fraction, colour) {
@@ -78,70 +78,76 @@ function bar(ctx, x, y, w, fraction, colour) {
   ctx.fill();
 }
 
+// Slim translucent bars along the bottom edge, so the storm-lit world
+// fills the frame: altitude/speed/heading left, ring/time/score right,
+// numbers still big enough to read at thumbnail size.
 export function drawFlightPanels(ctx, state) {
   const plane = state.plane;
   const mission = state.mission;
-  panel(ctx, 16, 84, 212, 252);
-  label(ctx, "ALTITUDE", 34, 108);
-  bigNumber(ctx, altitudeFeet(plane).toLocaleString("en-US") + " FT", 34, 140, 39);
-  label(ctx, "SPEED", 34, 180);
-  bigNumber(ctx, Math.round(plane.speed) + " KT", 34, 212, 39);
-  label(ctx, "HEADING", 34, 252);
-  bigNumber(ctx, String(Math.round(wrapHeading(plane.heading))).padStart(3, "0") + "°", 34, 282, 34);
+  const y = VIEW_H - 92;
+  panel(ctx, 14, y, 318, 78, 13);
+  label(ctx, "ALTITUDE", 30, y + 17, 13);
+  bigNumber(ctx, altitudeFeet(plane).toLocaleString("en-US"), 30, y + 44, 34);
+  label(ctx, "FT", 30, y + 66, 12, "#cfe3ff");
+  label(ctx, "SPEED", 150, y + 17, 13);
+  bigNumber(ctx, String(Math.round(plane.speed)), 150, y + 44, 34);
+  label(ctx, "KT", 150, y + 66, 12, "#cfe3ff");
+  label(ctx, "HEADING", 232, y + 17, 13);
+  bigNumber(ctx, String(Math.round(wrapHeading(plane.heading))).padStart(3, "0") + "°", 232, y + 44, 30);
   const vs = Math.round(plane.verticalSpeed / 50) * 50;
-  label(ctx, "VERT " + (vs >= 0 ? "+" : "") + vs + " FT/MIN", 34, 314, 16, "#cfe3ff");
-  panel(ctx, VIEW_W - 228, 84, 212, 252);
-  label(ctx, "RING", VIEW_W - 210, 108);
-  bigNumber(ctx, Math.min(mission.ringIndex + 1, 8) + " / 8", VIEW_W - 210, 140, 39);
-  if (mission.ringIndex >= 8) label(ctx, "RINGS DONE ✓", VIEW_W - 210, 168, 16, "#2ee6c8");
-  label(ctx, "TIME " + formatTime(mission.time), VIEW_W - 210, 192, 21, "#ffffff");
-  label(ctx, "SCORE " + mission.score.toLocaleString("en-US"), VIEW_W - 210, 222, 21, "#ffffff");
-  label(ctx, "FUEL " + Math.round(plane.fuel) + "%", VIEW_W - 210, 254, 16,
+  label(ctx, (vs >= 0 ? "▲ +" : "▼ ") + vs, 232, y + 66, 12, "#cfe3ff");
+  panel(ctx, VIEW_W - 332, y, 318, 78, 13);
+  const rx = VIEW_W - 316;
+  const phase = mission.ringIndex < 8 ? "RING " + (mission.ringIndex + 1) + " / 8"
+    : mission.rescueDone ? "LANDING" : "RESCUE DROP";
+  label(ctx, phase, rx, y + 17, 15, mission.ringIndex < 8 ? "#ffd98a" : "#ffab5e");
+  label(ctx, "TIME " + formatTime(mission.time), rx + 118, y + 17, 15, "#ffffff");
+  label(ctx, "SCORE " + mission.score.toLocaleString("en-US"), rx + 208, y + 17, 15, "#ffffff");
+  label(ctx, "FUEL " + Math.round(plane.fuel) + "%", rx, y + 40, 13,
     plane.fuel < 18 ? "#ff7a5c" : "#ffd98a");
-  bar(ctx, VIEW_W - 210, 266, 176, plane.fuel / 100, plane.fuel < 18 ? "#e4572e" : "#ffc93c");
-  label(ctx, "HULL " + Math.round(plane.hull) + "%", VIEW_W - 210, 298, 16,
+  bar(ctx, rx + 74, y + 34, 92, plane.fuel / 100, plane.fuel < 18 ? "#e4572e" : "#ffc93c");
+  label(ctx, "HULL " + Math.round(plane.hull) + "%", rx + 180, y + 40, 13,
     plane.hull < 45 ? "#ff7a5c" : "#ffd98a");
-  bar(ctx, VIEW_W - 210, 310, 176, plane.hull / 100, plane.hull < 45 ? "#e4572e" : "#2ee6c8");
-  panel(ctx, 16, 348, 212, 58, 12);
-  label(ctx, "THROTTLE " + Math.round(plane.throttle * 100) + "%", 34, 364, 14);
-  bar(ctx, 34, 380, 176, plane.throttle, "#ffb347");
+  bar(ctx, rx + 254, y + 34, 46, plane.hull / 100, plane.hull < 45 ? "#e4572e" : "#2ee6c8");
+  label(ctx, "THR " + Math.round(plane.throttle * 100) + "%", rx, y + 63, 13);
+  bar(ctx, rx + 74, y + 57, 92, plane.throttle, "#ffb347");
+  if (state.weather) label(ctx, weatherLabel(state.weather), rx + 180, y + 63, 12, "#a8d8f0");
 }
 
 export function drawObjective(ctx, state) {
   const text = objectiveText(state.mission);
-  ctx.font = "800 25px " + FONT;
-  const w = ctx.measureText(text).width + 56;
-  panel(ctx, VIEW_W / 2 - w / 2, 108, w, 44, 22);
-  label(ctx, text, VIEW_W / 2, 131, 25, "#ffffff", "center");
+  ctx.font = "800 22px " + FONT;
+  const w = ctx.measureText(text).width + 48;
+  panel(ctx, VIEW_W / 2 - w / 2, 58, w, 38, 19);
+  label(ctx, text, VIEW_W / 2, 78, 22, "#ffffff", "center");
   const target = targetBearing(state.plane, state.mission);
-  const ax = VIEW_W / 2;
-  const ay = 188;
+  const ax = VIEW_W / 2 + w / 2 + 34;
+  const ay = 77;
   ctx.save();
   ctx.translate(ax, ay);
   ctx.rotate(clamp(target.turn, -120, 120) * Math.PI / 180);
   ctx.fillStyle = PALETTE.gold;
   ctx.beginPath();
-  ctx.moveTo(0, -24);
-  ctx.lineTo(15, 14);
-  ctx.lineTo(0, 5);
-  ctx.lineTo(-15, 14);
+  ctx.moveTo(0, -17);
+  ctx.lineTo(11, 10);
+  ctx.lineTo(0, 4);
+  ctx.lineTo(-11, 10);
   ctx.closePath();
   ctx.fill();
   ctx.restore();
   const metres = Math.round(target.distance);
   label(ctx, metres > 999 ? (metres / 1000).toFixed(1) + " KM" : metres + " M",
-    ax, ay + 40, 19, "#ffe9b0", "center");
+    ax + 30, ay, 16, "#ffe9b0", "left");
 }
 
 export function drawMinimap(ctx, state) {
-  const compact = state.view === "cockpit";
-  const w = compact ? 156 : 200;
-  const h = compact ? 148 : 196;
-  const x = VIEW_W - w - 16;
-  const y = compact ? 348 : 424;
+  const w = 152;
+  const h = 136;
+  const x = VIEW_W - w - 14;
+  const y = 58;
   panel(ctx, x, y, w, h, 14);
-  const mapX = (wx) => x + 14 + ((wx + 2900) / 5800) * (w - 28);
-  const mapY = (wz) => y + 14 + ((wz + 2500) / 5000) * (h - 28);
+  const mapX = (wx) => x + 12 + ((wx + 3300) / 6600) * (w - 24);
+  const mapY = (wz) => y + 12 + ((wz + 2700) / 5400) * (h - 24);
   ctx.fillStyle = "#1d5f7a";
   ctx.beginPath();
   ctx.roundRect(x + 8, y + 8, w - 16, h - 16, 10);
@@ -170,6 +176,19 @@ export function drawMinimap(ctx, state) {
     ctx.lineWidth = 1.5;
     ctx.stroke();
   });
+  // The stranded boat burns orange on the chart until supplies land.
+  if (!state.mission.rescueDone) {
+    const bx = mapX(state.rescue ? state.rescue.boat.x : RESCUE_BOAT.x);
+    const by = mapY(state.rescue ? state.rescue.boat.z : RESCUE_BOAT.z);
+    ctx.beginPath();
+    ctx.arc(bx, by, 7, 0, Math.PI * 2);
+    ctx.fillStyle = "#ff7a1e";
+    ctx.fill();
+    ctx.strokeStyle = "#ffffff";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    label(ctx, "SOS", bx, by - 14, 11, "#ffab5e", "center");
+  }
   const px = mapX(state.plane.x);
   const py = mapY(state.plane.z);
   ctx.save();
@@ -283,14 +302,14 @@ function gaugeRow(ctx, state, cx, cy, r, gap) {
 // Chase view keeps a slim lit strip, so the instruments are flown in
 // every view, not only from the cockpit seat.
 export function drawInstrumentStrip(ctx, state) {
-  panel(ctx, VIEW_W / 2 - 330, VIEW_H - 104, 660, 96, 16);
-  gaugeRow(ctx, state, VIEW_W / 2, VIEW_H - 62, 34, 128);
+  panel(ctx, VIEW_W / 2 - 298, VIEW_H - 92, 596, 78, 13);
+  gaugeRow(ctx, state, VIEW_W / 2, VIEW_H - 58, 26, 112);
 }
 
 // The cockpit panel proper: six big dials on a dark glareshield, with
 // the vertical-speed gauge joining the row from the strip.
 export function drawCockpitPanel(ctx, state) {
-  const top = VIEW_H - 216;
+  const top = VIEW_H - 196;
   ctx.fillStyle = "#141c2c";
   ctx.beginPath();
   ctx.moveTo(0, VIEW_H);
@@ -303,41 +322,43 @@ export function drawCockpitPanel(ctx, state) {
   ctx.lineWidth = 4;
   ctx.stroke();
   const plane = state.plane;
-  const cy = top + 104;
-  drawGauge(ctx, 168, cy, 56, "AIRSPEED KT", plane.speed, 0, 180, String(Math.round(plane.speed)));
-  drawGauge(ctx, 352, cy, 56, "ALTIMETER FT", altitudeFeet(plane), 0, 4000,
+  const cy = top + 92;
+  drawGauge(ctx, 168, cy, 50, "AIRSPEED KT", plane.speed, 0, 180, String(Math.round(plane.speed)));
+  drawGauge(ctx, 352, cy, 50, "ALTIMETER FT", altitudeFeet(plane), 0, 4000,
     altitudeFeet(plane).toLocaleString("en-US"));
-  drawHorizonGauge(ctx, 536, cy, 56, plane.pitch, plane.roll);
-  drawGauge(ctx, 720, cy, 56, "COMPASS", wrapHeading(plane.heading), 0, 360,
+  drawHorizonGauge(ctx, 536, cy, 50, plane.pitch, plane.roll);
+  drawGauge(ctx, 720, cy, 50, "COMPASS", wrapHeading(plane.heading), 0, 360,
     String(Math.round(wrapHeading(plane.heading))).padStart(3, "0") + "°");
-  drawGauge(ctx, 904, cy, 56, "VERT FT/MIN", clamp(plane.verticalSpeed, -2000, 2000), -2000, 2000,
+  drawGauge(ctx, 904, cy, 50, "VERT FT/MIN", clamp(plane.verticalSpeed, -2000, 2000), -2000, 2000,
     String(Math.round(plane.verticalSpeed / 50) * 50));
-  drawGauge(ctx, 1088, cy, 56, "FUEL %", plane.fuel, 0, 100, String(Math.round(plane.fuel)));
+  drawGauge(ctx, 1088, cy, 50, "FUEL %", plane.fuel, 0, 100, String(Math.round(plane.fuel)));
   bar(ctx, VIEW_W / 2 - 180, VIEW_H - 33, 360, plane.throttle, "#ffb347");
 }
 
 export function drawWarnings(ctx, state, now) {
   if (state.plane.stalled && state.mode === "fly") {
     if (Math.floor(now * 3) % 2 === 0) {
-      panel(ctx, VIEW_W / 2 - 190, 238, 380, 56, 14);
-      label(ctx, "⚠ STALL — NOSE DOWN, ADD POWER", VIEW_W / 2, 267, 24, "#ff8a70", "center");
+      panel(ctx, VIEW_W / 2 - 190, 112, 380, 50, 14);
+      label(ctx, "⚠ STALL — NOSE DOWN, ADD POWER", VIEW_W / 2, 138, 23, "#ff8a70", "center");
     }
   } else if (state.message && now < state.messageUntil) {
-    ctx.font = "800 34px " + FONT;
-    const w = ctx.measureText(state.message).width + 64;
-    panel(ctx, VIEW_W / 2 - w / 2, 236, w, 60, 16);
-    label(ctx, state.message, VIEW_W / 2, 267, 34, "#ffffff", "center");
+    ctx.font = "800 30px " + FONT;
+    const w = ctx.measureText(state.message).width + 56;
+    panel(ctx, VIEW_W / 2 - w / 2, 110, w, 52, 16);
+    label(ctx, state.message, VIEW_W / 2, 137, 30, "#ffffff", "center");
   }
   if (state.plane.fuel < 18 && state.mode === "fly") {
-    label(ctx, "LOW FUEL — LAND SOON", VIEW_W / 2, 316, 20, "#ff8a70", "center");
+    label(ctx, "LOW FUEL — LAND SOON", VIEW_W / 2, 182, 19, "#ff8a70", "center");
   }
 }
 
 export function drawHud(ctx, state, now) {
   drawCompassTape(ctx, state.plane.heading);
-  drawFlightPanels(ctx, state);
   drawObjective(ctx, state);
-  drawMinimap(ctx, state);
-  if (state.view === "chase") drawInstrumentStrip(ctx, state);
+  if (state.view === "chase") {
+    drawMinimap(ctx, state);
+    drawFlightPanels(ctx, state);
+    drawInstrumentStrip(ctx, state);
+  }
   drawWarnings(ctx, state, now);
 }

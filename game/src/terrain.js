@@ -72,15 +72,17 @@ export function heightAt(x, z) {
 }
 
 export function terrainColour(x, z, h) {
-  if (h < 1.5) return h < -14 ? "#14456e" : "#1d7a8c";
-  if (riverDistance(x, z) < 58 && h < 26) return "#2e9ec4";
-  if (h < 9) return "#e8c98a";
-  if (h < 55) return "#63b356";
-  if (h < 130) return "#4e9a4e";
-  if (h < 240) return "#3f8a48";
-  if (h < 360) return "#2f7a42";
-  if (h < 440) return "#4a7a4e";
-  return "#9a8468";
+  // Wet blue-hour ground: deep teal sea, dark saturated greens, and a
+  // pale sand rim that catches the last gold light along the coast.
+  if (h < 1.5) return h < -14 ? "#0a2e4a" : "#14607a";
+  if (riverDistance(x, z) < 58 && h < 26) return "#1d8ab0";
+  if (h < 9) return "#c9a877";
+  if (h < 55) return "#2c6b44";
+  if (h < 130) return "#2a6b44";
+  if (h < 240) return "#215c3c";
+  if (h < 360) return "#1a4f36";
+  if (h < 440) return "#2c5c42";
+  return "#77685a";
 }
 
 // Scenery placed once from the seed: palm and pine cones on the green,
@@ -99,7 +101,7 @@ export function buildScenery(seed = 7) {
     trees.push({ x, z, y: h, size: randomRange(rand, 26, 46), palm: rand() < 0.45, tone: rand() });
   }
   const houses = [];
-  for (let i = 0; i < 54; i++) {
+  for (let i = 0; i < 78; i++) {
     const a = rand() * Math.PI * 2;
     const r = Math.sqrt(rand()) * (TOWN.radius - 40);
     const x = TOWN.cx + Math.cos(a) * r;

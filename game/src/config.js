@@ -8,29 +8,32 @@ export const FOCAL = 920; // perspective focal length in pixels
 export const SUN_AZIMUTH = 318; // degrees, low in the north-west
 export const SUN_ELEVATION = 8;
 
+// Blue hour after the storm: deep teal-navy overhead breaking to gold
+// at the horizon, wet dark greens, a sea that reflects the lights.
 export const PALETTE = {
-  skyTop: "#2b3a6e",
-  skyMid: "#7a4a7e",
-  skyLow: "#e2703a",
+  skyTop: "#0b1e3a",
+  skyMid: "#17456b",
+  skyLow: "#c96a3a",
   skyGlow: "#ffb347",
   sunCore: "#fff3c4",
-  seaDeep: "#14456e",
-  seaShallow: "#1d7a8c",
-  sand: "#e8c98a",
-  grassLow: "#4e9a4e",
-  grassHigh: "#2e6b3e",
-  hillWarm: "#7fae4c",
-  rock: "#8a7a68",
-  river: "#2e9ec4",
-  asphalt: "#3a3f4a",
+  seaDeep: "#0a2e4a",
+  seaShallow: "#14607a",
+  sand: "#c9a877",
+  grassLow: "#2e7a4e",
+  grassHigh: "#1d5238",
+  hillWarm: "#4a8a52",
+  rock: "#6e6258",
+  river: "#1d8ab0",
+  asphalt: "#262b36",
   cream: "#fff2d8",
   coral: "#e4572e",
   navy: "#1d3557",
   gold: "#ffc93c",
   teal: "#2ee6c8",
-  ink: "#14213d",
-  panel: "#1b2436",
+  ink: "#0d1830",
+  panel: "#101a2e",
   amber: "#ffb347",
+  flare: "#ff7a1e",
 };
 
 // The main island is an ellipse; hills rise on its north-west shoulder.
@@ -63,6 +66,8 @@ export const RUNWAY = {
 export const TOWN = { cx: 800, cz: 1380, radius: 330 };
 export const LIGHTHOUSE = { x: 1980, z: 1620, height: 150 };
 export const HARBOUR = { x: 430, z: 2320 };
+// Stranded fishing boat off the lighthouse point, orange flare burning.
+export const RESCUE_BOAT = { x: 1960, z: 1960 };
 
 // Eight rings: a circuit of the island, then home to the runway.
 export const RING_RADIUS = 112;
@@ -91,4 +96,4 @@ export const TUNING = {
   centreBonus: 250,
 };
 export const CONTROLS_LINE =
-  "W/S throttle · A/D bank · ↑/↓ pitch · mouse steers · C cockpit · Space boost";
+  "W/S throttle · A/D bank · ↑/↓ pitch · B drop crate · C cockpit · Space boost";

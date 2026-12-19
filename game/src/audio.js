@@ -7,6 +7,7 @@ export function createAudio() {
   let ctx = null;
   let engineOsc = null;
   let engineGain = null;
+  let rainGain = null;
   let muted = false;
 
   function ensureStarted() {
@@ -26,7 +27,86 @@ export function createAudio() {
     engineGain.gain.value = 0;
     engineOsc.connect(filter).connect(engineGain).connect(ctx.destination);
     engineOsc.start();
+    // Rain patter: looped filtered noise, gain follows the squall.
+    const noise = noiseSource();
+    const rainFilter = ctx.createBiquadFilter();
+    rainFilter.type = "bandpass";
+    rainFilter.frequency.value = 2600;
+    rainFilter.Q.value = 0.45;
+    rainGain = ctx.createGain();
+    rainGain.gain.value = 0;
+    noise.connect(rainFilter).connect(rainGain).connect(ctx.destination);
+    noise.start();
     return true;
+  }
+
+  function noiseSource() {
+    const length = ctx.sampleRate * 2;
+    const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    let seed = 22222;
+    for (let i = 0; i < length; i++) {
+      seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+      data[i] = seed / 0x40000000 - 1;
+    }
+    const source = ctx.createBufferSource();
+    source.buffer = buffer;
+    source.loop = true;
+    return source;
+  }
+
+  function rain(intensity, flying) {
+    if (!ctx || !rainGain) return;
+    const target = muted || !flying ? 0 : 0.012 + intensity * 0.05;
+    rainGain.gain.setTargetAtTime(target, ctx.currentTime, 0.4);
+  }
+
+  function thunder() {
+    if (!ctx || muted) return;
+    const source = noiseSource();
+    source.loop = false;
+    const filter = ctx.createBiquadFilter();
+    filter.type = "lowpass";
+    filter.frequency.setValueAtTime(320, ctx.currentTime);
+    filter.frequency.exponentialRampToValueAtTime(70, ctx.currentTime + 1.8);
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0, ctx.currentTime);
+    gain.gain.linearRampToValueAtTime(0.22, ctx.currentTime + 0.16);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 2.4);
+    source.connect(filter).connect(gain).connect(ctx.destination);
+    source.start(ctx.currentTime + 0.35);
+    source.stop(ctx.currentTime + 2.9);
+  }
+
+  function splash(delivered) {
+    if (!ctx || muted) return;
+    const source = noiseSource();
+    source.loop = false;
+    const filter = ctx.createBiquadFilter();
+    filter.type = "bandpass";
+    filter.frequency.setValueAtTime(1500, ctx.currentTime);
+    filter.frequency.exponentialRampToValueAtTime(420, ctx.currentTime + 0.5);
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.2, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.65);
+    source.connect(filter).connect(gain).connect(ctx.destination);
+    source.start();
+    source.stop(ctx.currentTime + 0.75);
+    if (delivered) [784, 1046, 1318].forEach((f, i) => tone(f, 0.12 + i * 0.11, 0.45, "triangle", 0.16));
+  }
+
+  function crateDrop() {
+    if (!ctx || muted) return;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(880, ctx.currentTime);
+    osc.frequency.exponentialRampToValueAtTime(320, ctx.currentTime + 0.7);
+    gain.gain.setValueAtTime(0.07, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.75);
+    osc.connect(gain).connect(ctx.destination);
+    osc.start();
+    osc.stop(ctx.currentTime + 0.85);
   }
 
   function tone(freq, start, length, type = "sine", volume = 0.16) {
@@ -87,6 +167,7 @@ export function createAudio() {
 
   return {
     ensureStarted, engine, ringChime, stallBeep, thump, jingle, warning,
+    rain, thunder, splash, crateDrop,
     toggleMute() { muted = !muted; return muted; },
     get muted() { return muted; },
   };

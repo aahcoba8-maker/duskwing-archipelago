@@ -1,7 +1,7 @@
 // The sortie: eight rings around the island in order, then home to the
 // runway. A ring counts when the plane crosses its plane inside the
 // hoop, so threading the edge still feels like threading the ring.
-import { RING_RADIUS, RINGS, RUNWAY, TUNING } from "./config.js";
+import { RESCUE_BOAT, RING_RADIUS, RINGS, RUNWAY, TUNING } from "./config.js";
 import { headingDelta, wrapHeading } from "./random.js";
 
 const DEG = Math.PI / 180;
@@ -25,6 +25,7 @@ export function ringNormal(index) {
 export function createMission() {
   return {
     ringIndex: 0,
+    rescueDone: false,
     score: 0,
     time: 0,
     finished: false,
@@ -37,6 +38,7 @@ export function createMission() {
 
 export function activeTarget(mission) {
   if (mission.ringIndex < RINGS.length) return RINGS[mission.ringIndex];
+  if (!mission.rescueDone) return { x: RESCUE_BOAT.x, y: 6, z: RESCUE_BOAT.z };
   return { x: RUNWAY.cx, y: RUNWAY.elevation, z: RUNWAY.cz + RUNWAY.length / 2 };
 }
 
@@ -45,7 +47,8 @@ export function objectiveText(mission) {
   if (mission.ringIndex < RINGS.length) {
     return "FLY THROUGH RING " + (mission.ringIndex + 1) + " OF " + RINGS.length;
   }
-  return "LAND ON RUNWAY 36 — HEADING 360, SPEED NEAR 66 KT";
+  if (!mission.rescueDone) return "DROP SUPPLIES ON THE ORANGE FLARE — PRESS B";
+  return "LAND ON WET RUNWAY 36 — HEADING 360, NEAR 66 KT";
 }
 
 export function targetBearing(plane, mission) {
@@ -81,6 +84,7 @@ export function checkRingPass(mission, prev, plane) {
 
 export function finishSortie(mission, grade, plane) {
   mission.finished = true;
+  mission.grade = grade;
   mission.grade = grade;
   const gradeBonus = grade === "smooth" ? 2000 : grade === "firm" ? 1200 : 500;
   const fuelBonus = Math.round(plane.fuel) * 8;
