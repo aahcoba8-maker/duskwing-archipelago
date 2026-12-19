@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Duskwing Archipelago — sunset ring-run flight game</title>
+<link rel="icon" href="data:,">
+<style>
+  html, body {
+    margin: 0;
+    min-height: 100%;
+    background: linear-gradient(180deg, #2b3a6e 0%, #7a4a7e 55%, #e2703a 100%);
+    font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+  }
+  body {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    padding: 14px;
+    box-sizing: border-box;
+  }
+  canvas#glass {
+    width: min(1280px, 100%);
+    height: auto;
+    aspect-ratio: 16 / 9;
+    border-radius: 14px;
+    box-shadow: 0 24px 70px rgba(10, 10, 40, 0.55);
+    background: #2b3a6e;
+    cursor: crosshair;
+  }
+  p.controls {
+    margin: 0;
+    color: #ffe9c4;
+    font-size: 15px;
+    font-weight: 600;
+    text-align: center;
+    text-shadow: 0 1px 6px rgba(20, 16, 50, 0.7);
+  }
+</style>
+</head>
+<body>
+<canvas id="glass" width="1280" height="720"></canvas>
+<p class="controls">W/S throttle · A/D bank · ↑/↓ pitch · mouse steers · C cockpit · Space boost · P pause · H help</p>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
